@@ -46,6 +46,7 @@ struct Options {
     bool cheat_nitrous = false;  // the players' nitrous never runs out, src/game/nitrous.cpp
     bool cheat_unlock_all = false;  // every car, track and part unlocked while it is on (the game's own switch)
     bool cheat_drag_shift = false;  // the player shifts up at the shift light in drag races, src/game/drag_shift.cpp
+    bool cheat_ghost = false;  // cars pass through each other, src/game/ghost_cars.cpp
     std::string language = "int";  // one of kLanguages
     std::map<std::string, std::string> keys;  // action id to key names, absent is the default
     std::map<std::string, std::string> pad;   // action id to a controller's input, absent is SDL's mapping

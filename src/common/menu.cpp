@@ -258,7 +258,7 @@ enum RowId { kRenderResolution, kMaxFps, kVsync, kFpsCounter, kAniso, kAudioOutp
              kGyroSensitivity, kTouchOpacity, kTouchSize, kTouchEdit, kCheckUpdates, kAspectRatio, kScreenFilter,
              kAntiAliasing, kFpsPosition, kFpsTemps, kStickMode, kBloom, kFog, kDonate, kGithub, kYoutube, kFpsUsage,
              kShaderPreload, kRain, kParticles, kShifting, kResetKeyboard, kResetController, kPadPreset, kCheatCash,
-             kCheatNitrous, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift };
+             kCheatNitrous, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift, kCheatGhost };
 
 using rows::Kind;
 using rows::Row;
@@ -314,6 +314,7 @@ constexpr Row kCheatRows[] = {
     {Kind::Value, kCheatNitrous, "INFINITE NITROUS"},
     {Kind::Value, kCheatUnlockAll, "UNLOCK ALL"},
     {Kind::Value, kCheatDragShift, "AUTO SHIFT IN DRAG"},
+    {Kind::Value, kCheatGhost, "GHOST CARS"},
 };
 
 // the credits' names, an info row's id; as they are, untranslated
@@ -376,6 +377,7 @@ bool* ToggleFlag(Settings& s, int id) {
         case kCheatNitrous: return &o.cheat_nitrous;
         case kCheatUnlockAll: return &o.cheat_unlock_all;
         case kCheatDragShift: return &o.cheat_drag_shift;
+        case kCheatGhost: return &o.cheat_ghost;
         default: return nullptr;
     }
 }
@@ -549,6 +551,7 @@ void RestoreDefaults(int page) {
         o.cheat_cash = game::Options{}.cheat_cash;
         o.cheat_nitrous = game::Options{}.cheat_nitrous;
         o.cheat_unlock_all = game::Options{}.cheat_unlock_all;
+        o.cheat_ghost = game::Options{}.cheat_ghost;
         Changed();
         return;
     }
@@ -568,6 +571,7 @@ void RestoreDefaults(int page) {
     o.cheat_cash = keep.cheat_cash;  // the cheats have their own page to reset
     o.cheat_nitrous = keep.cheat_nitrous;
     o.cheat_unlock_all = keep.cheat_unlock_all;
+    o.cheat_ghost = keep.cheat_ghost;
     Changed();
 }
 
