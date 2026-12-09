@@ -129,9 +129,7 @@ constexpr uint32_t kCareerCash = 0x405364, kMaxCash = 9999999;
 // it is saved: off again, the game's own unlocks come back
 constexpr uint32_t kUnlockAll = 0x3FBCB4;
 
-void ApplyExtraCheats();
 void ApplyCheats() {
-    ApplyExtraCheats();
     const Options& o = Opt();
     uint32_t flow = kernel::R32(kGameFlowState);
     if (o.cheat_cash && (flow == 3 || flow == kGameFlowRacing) && mem::IsCommitted(kCareerCash) &&
