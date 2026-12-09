@@ -44,7 +44,7 @@ struct Options {
     // cheats, src/game/game.cpp's ApplyCheats
     bool cheat_cash = false;  // the career's cash kept at its largest
     bool cheat_nitrous = false;  // the players' nitrous never runs out, src/game/nitrous.cpp
-    bool cheat_ghost_cars = false;  // cars pass through each other, src/game/ghost_cars.cpp
+    bool cheat_ghost = false;  // cars pass through each other, src/game/ghost_cars.cpp
     bool cheat_drift = false;       // drift chain value boost (capped), src/game/drift_points.cpp
     bool cheat_unlock_all = false;  // every car, track and part unlocked while it is on (the game's own switch)
     bool cheat_drag_shift = false;  // the player shifts up at the shift light in drag races, src/game/drag_shift.cpp

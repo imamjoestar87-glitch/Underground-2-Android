@@ -376,7 +376,7 @@ bool* ToggleFlag(Settings& s, int id) {
         case kHdr: return &o.hdr;
         case kCheatCash: return &o.cheat_cash;
         case kCheatNitrous: return &o.cheat_nitrous;
-        case kCheatGhostCars: return &o.cheat_ghost_cars;
+        case kCheatGhostCars: return &o.cheat_ghost;
         case kCheatDrift: return &o.cheat_drift;
         case kCheatUnlockAll: return &o.cheat_unlock_all;
         case kCheatDragShift: return &o.cheat_drag_shift;
@@ -552,7 +552,7 @@ void RestoreDefaults(int page) {
     if (page == kCheatsPage) {
         o.cheat_cash = game::Options{}.cheat_cash;
         o.cheat_nitrous = game::Options{}.cheat_nitrous;
-        o.cheat_ghost_cars = game::Options{}.cheat_ghost_cars;
+        o.cheat_ghost = game::Options{}.cheat_ghost;
         o.cheat_drift = game::Options{}.cheat_drift;
         o.cheat_unlock_all = game::Options{}.cheat_unlock_all;
         Changed();
@@ -573,7 +573,7 @@ void RestoreDefaults(int page) {
     o.pad = keep.pad;
     o.cheat_cash = keep.cheat_cash;  // the cheats have their own page to reset
     o.cheat_nitrous = keep.cheat_nitrous;
-    o.cheat_ghost_cars = keep.cheat_ghost_cars;
+    o.cheat_ghost = keep.cheat_ghost;
     o.cheat_drift = keep.cheat_drift;
     o.cheat_unlock_all = keep.cheat_unlock_all;
     Changed();
