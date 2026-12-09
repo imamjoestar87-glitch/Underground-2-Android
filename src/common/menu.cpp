@@ -258,7 +258,7 @@ enum RowId { kRenderResolution, kMaxFps, kVsync, kFpsCounter, kAniso, kAudioOutp
              kGyroSensitivity, kTouchOpacity, kTouchSize, kTouchEdit, kCheckUpdates, kAspectRatio, kScreenFilter,
              kAntiAliasing, kFpsPosition, kFpsTemps, kStickMode, kBloom, kFog, kDonate, kGithub, kYoutube, kFpsUsage,
              kShaderPreload, kRain, kParticles, kShifting, kResetKeyboard, kResetController, kPadPreset, kCheatCash,
-             kCheatNitrous, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift, kCheatGhost };
+             kCheatNitrous, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift, kCheatGhost, kCheatMaxStars, kCheatDriftScore };
 
 using rows::Kind;
 using rows::Row;
