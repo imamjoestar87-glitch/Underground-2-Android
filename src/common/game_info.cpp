@@ -112,6 +112,8 @@ const app::GameInfo app::kGame = {
                 {"cheat_nitrous", &game::Opt().cheat_nitrous, nullptr},
                 {"cheat_unlock_all", &game::Opt().cheat_unlock_all, nullptr},
                 {"cheat_drag_shift", &game::Opt().cheat_drag_shift, nullptr},
+                {"cheat_max_stars", &game::Opt().cheat_max_stars, nullptr},
+                {"cheat_drift_score", &game::Opt().cheat_drift_score, nullptr},
                 {"cheat_ghost", &game::Opt().cheat_ghost, nullptr},
                 {"fps_usage", &game::Opt().fps_usage, nullptr},
                 {"fps_temps", &game::Opt().fps_temps, nullptr},
