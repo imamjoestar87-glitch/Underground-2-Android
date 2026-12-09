@@ -258,7 +258,7 @@ enum RowId { kRenderResolution, kMaxFps, kVsync, kFpsCounter, kAniso, kAudioOutp
              kGyroSensitivity, kTouchOpacity, kTouchSize, kTouchEdit, kCheckUpdates, kAspectRatio, kScreenFilter,
              kAntiAliasing, kFpsPosition, kFpsTemps, kStickMode, kBloom, kFog, kDonate, kGithub, kYoutube, kFpsUsage,
              kShaderPreload, kRain, kParticles, kShifting, kResetKeyboard, kResetController, kPadPreset, kCheatCash,
-             kCheatNitrous, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift, kCheatGhost, kCheatMaxStars, kCheatDriftScore };
+             kCheatNitrous, kCheatDrift, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift, kCheatGhost, kCheatMaxStars, kCheatDriftScore };
 
 using rows::Kind;
 using rows::Row;
@@ -312,6 +312,7 @@ constexpr Row kCheatRows[] = {
     {Kind::Heading, -1, "CHEATS"},
     {Kind::Value, kCheatCash, "MAX CASH"},
     {Kind::Value, kCheatNitrous, "INFINITE NITROUS"},
+    {Kind::Value, kCheatDrift, "MAX DRIFT POINTS"},
     {Kind::Value, kCheatUnlockAll, "UNLOCK ALL"},
     {Kind::Value, kCheatDragShift, "AUTO SHIFT IN DRAG"},
     {Kind::Value, kCheatMaxStars, "10 STAR VISUAL"},
@@ -377,6 +378,7 @@ bool* ToggleFlag(Settings& s, int id) {
         case kHdr: return &o.hdr;
         case kCheatCash: return &o.cheat_cash;
         case kCheatNitrous: return &o.cheat_nitrous;
+        case kCheatDrift: return &o.cheat_drift;
         case kCheatUnlockAll: return &o.cheat_unlock_all;
         case kCheatDragShift: return &o.cheat_drag_shift;
         case kCheatMaxStars: return &o.cheat_max_stars;
@@ -554,6 +556,7 @@ void RestoreDefaults(int page) {
     if (page == kCheatsPage) {
         o.cheat_cash = game::Options{}.cheat_cash;
         o.cheat_nitrous = game::Options{}.cheat_nitrous;
+        o.cheat_drift = game::Options{}.cheat_drift;
         o.cheat_unlock_all = game::Options{}.cheat_unlock_all;
         o.cheat_max_stars = game::Options{}.cheat_max_stars;
         o.cheat_drift_score = game::Options{}.cheat_drift_score;
@@ -576,6 +579,7 @@ void RestoreDefaults(int page) {
     o.pad = keep.pad;
     o.cheat_cash = keep.cheat_cash;  // the cheats have their own page to reset
     o.cheat_nitrous = keep.cheat_nitrous;
+    o.cheat_drift = keep.cheat_drift;
     o.cheat_unlock_all = keep.cheat_unlock_all;
     o.cheat_max_stars = keep.cheat_max_stars;
     o.cheat_drift_score = keep.cheat_drift_score;

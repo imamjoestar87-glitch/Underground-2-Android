@@ -110,6 +110,7 @@ const app::GameInfo app::kGame = {
                 {"vibration", &game::Opt().vibration, nullptr},
                 {"cheat_cash", &game::Opt().cheat_cash, nullptr},
                 {"cheat_nitrous", &game::Opt().cheat_nitrous, nullptr},
+                {"cheat_drift", &game::Opt().cheat_drift, nullptr},
                 {"cheat_unlock_all", &game::Opt().cheat_unlock_all, nullptr},
                 {"cheat_drag_shift", &game::Opt().cheat_drag_shift, nullptr},
                 {"cheat_max_stars", &game::Opt().cheat_max_stars, nullptr},

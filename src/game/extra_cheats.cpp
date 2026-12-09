@@ -49,14 +49,4 @@ void ApplyExtraCheats() {
 
 }  // namespace game
 
-// DriftDriver::GetScore getter at 0x15B60: fld dword [ecx + 0x22c]; ret
-X86_EXTERN_FUNC(__imp__sub_00015B60);
-X86_FUNC(sub_00015B60) {
-    uint32_t self = ctx.ecx;
-    __imp__sub_00015B60(ctx, base);
-    if (!game::Opt().cheat_drift_score || !self) return;
-    if (IsPlayerDriftDriver(self)) {
-        kernel::W32(self + 0x22C, 0x4B18967F);  // 9999999.0f in IEEE-754
-        ctx.st[ctx.top] = x87_prec(ctx, 9999999.0);
-    }
-}
+// (hook 0x15B60 dimatikan: itu bukan skor drift)
