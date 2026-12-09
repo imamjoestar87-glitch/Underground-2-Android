@@ -47,8 +47,6 @@ struct Options {
     bool cheat_drift = false;  // drift chain value becomes 9,999,999, src/game/drift_points.cpp
     bool cheat_unlock_all = false;  // every car, track and part unlocked while it is on (the game's own switch)
     bool cheat_drag_shift = false;  // the player shifts up at the shift light in drag races, src/game/drag_shift.cpp
-    bool cheat_max_stars = false;  // instant 10-star visual rating, src/game/extra_cheats.cpp
-    bool cheat_drift_score = false;  // drift score 9,999,999, src/game/extra_cheats.cpp
     bool cheat_ghost = false;  // cars pass through each other, src/game/ghost_cars.cpp
     std::string language = "int";  // one of kLanguages
     std::map<std::string, std::string> keys;  // action id to key names, absent is the default
