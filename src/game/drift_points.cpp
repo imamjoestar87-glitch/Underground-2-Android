@@ -1,5 +1,5 @@
 // MAX DRIFT POINTS (game::Options::cheat_drift). 0x177FC0 stores the drift chain's value (float at esp+4, thiscall).
-// Capped safely at 250,000 per chain update and limited per burst so total score never overflows 32-bit signed int (2.14B).
+// Capped safely at 500,000 per chain update (max 4 ticks per drift burst) so total score never overflows 32-bit int.
 #include <bit>
 #include <cstdint>
 
