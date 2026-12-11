@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "audio/output.h"
@@ -115,7 +116,7 @@ void SDLCALL Feed(void* user, SDL_AudioStream* stream, int additional, int) {
     size_t missing = want - count;
     static constexpr float kSilence[size_t(kBlock) * 2] = {};
     while (missing) {
-        size_t n = std::min(missing, std::size(kSilence));
+        size_t n = std::min(missing, sizeof(kSilence) / sizeof(kSilence[0]));
         SDL_PutAudioStreamData(stream, kSilence, int(n * sizeof(float)));
         missing -= n;
     }
