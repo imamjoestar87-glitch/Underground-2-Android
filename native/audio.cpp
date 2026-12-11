@@ -70,6 +70,7 @@ void Fold(const float* in, uint32_t frames, bool mono, std::vector<float>& out) 
 void Produce(Pump* p) {
     constexpr size_t kSamples = size_t(kBlock) * 2;
     constexpr size_t kCapacity = size_t(kBlock) * 2 * kQueueBlocks;
+    constexpr size_t kTargetSamples = size_t(kBlock) * 2 * 4;  // keep latency near 40 ms, with room for a delayed render
     for (;;) {
         if (g_paused.load(std::memory_order_acquire)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -78,7 +79,7 @@ void Produce(Pump* p) {
 
         uint64_t written = p->written.load(std::memory_order_relaxed);
         uint64_t read = p->read.load(std::memory_order_acquire);
-        if (written - read + kSamples > kCapacity) {
+        if (written - read + kSamples > kTargetSamples) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             continue;
         }
