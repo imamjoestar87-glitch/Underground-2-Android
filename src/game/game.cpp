@@ -198,7 +198,7 @@ void CinematicCameraUpdate(uint32_t camera) {
         const float right_x = cy, right_z = -sy;
         float vertical = (pad.buttons & (1u << 0) ? 1.0f : 0.0f) - (pad.buttons & (1u << 1) ? 1.0f : 0.0f);
         vertical += (float(pad.analog[7]) - float(pad.analog[6])) / 255.0f;
-        const float speed = (pad.analog[7] > 200 ? 30.0f : 12.0f) * dt;
+        const float speed = (pad.analog[4] > 200 ? 30.0f : 12.0f) * dt;
         g_cinematic_position[0] += (fx * ly + right_x * lx) * speed;
         g_cinematic_position[1] += (fy * ly + vertical) * speed;
         g_cinematic_position[2] += (fz * ly + right_z * lx) * speed;
