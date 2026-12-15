@@ -1431,6 +1431,27 @@ bool OnEvent(const SDL_Event& e) {
 void Apply(int port, input::Pad& pad) {
     if (port != 0 || g_editing) return;
     std::lock_guard lock(g_lock);
+    if (game::Opt().cinematic_mode) {
+        // In cinematic mode the two on-screen sticks become camera translation and look.
+        // Vehicle buttons/steering are suppressed so the car does not react to camera input.
+        const float lx = std::clamp(float(pad.lx) / 32767.0f + g_stick_x, -1.0f, 1.0f);
+        const float ly = std::clamp(float(pad.ly) / 32767.0f + g_stick_y, -1.0f, 1.0f);
+        const float rx = std::clamp(float(pad.rx) / 32767.0f + g_rstick_x, -1.0f, 1.0f);
+        const float ry = std::clamp(float(pad.ry) / 32767.0f + g_rstick_y, -1.0f, 1.0f);
+        const uint16_t vertical = pad.buttons & ((1u << 0) | (1u << 1));
+        const uint8_t left_trigger = pad.analog[6], right_trigger = pad.analog[7], boost = pad.analog[4];
+        pad.buttons = vertical;
+        pad.analog = {};
+        pad.analog[4] = boost;
+        pad.analog[6] = left_trigger;
+        pad.analog[7] = right_trigger;
+        pad.lx = int16_t(lx * 32767.0f);
+        pad.ly = int16_t(ly * 32767.0f);
+        pad.rx = int16_t(rx * 32767.0f);
+        pad.ry = int16_t(ry * 32767.0f);
+        pad.connected = true;
+        return;
+    }
     {
         std::lock_guard pending(g_menu_presses_lock);
         for (const auto& [press, count] : g_menu_presses) QueueAfter(press, count);
