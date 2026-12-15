@@ -49,6 +49,7 @@ struct Options {
     bool cheat_drift = false;       // drift chain value boost (capped), src/game/drift_points.cpp
     bool cheat_unlock_all = false;  // every car, track and part unlocked while it is on (the game's own switch)
     bool cheat_drag_shift = false;  // the player shifts up at the shift light in drag races, src/game/drag_shift.cpp
+    bool cinematic_mode = false;  // Free Roam camera override; src/game/game.cpp
     std::string language = "int";  // one of kLanguages
     std::map<std::string, std::string> keys;  // action id to key names, absent is the default
     std::map<std::string, std::string> pad;   // action id to a controller's input, absent is SDL's mapping
