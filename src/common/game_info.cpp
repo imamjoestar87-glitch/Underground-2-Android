@@ -115,6 +115,7 @@ const app::GameInfo app::kGame = {
                 {"cheat_drift", &game::Opt().cheat_drift, nullptr},
                 {"cheat_unlock_all", &game::Opt().cheat_unlock_all, nullptr},
                 {"cheat_drag_shift", &game::Opt().cheat_drag_shift, nullptr},
+                {"cinematic_mode", &game::Opt().cinematic_mode, nullptr},
                 {"fps_usage", &game::Opt().fps_usage, nullptr},
                 {"fps_temps", &game::Opt().fps_temps, nullptr},
                 {"fps_position", nullptr, &game::Opt().fps_position},
