@@ -1441,7 +1441,7 @@ void Apply(int port, input::Pad& pad) {
         const uint16_t vertical = pad.buttons & ((1u << 0) | (1u << 1));
         const uint8_t left_trigger = pad.analog[6], right_trigger = pad.analog[7], boost = pad.analog[4];
         pad.buttons = vertical;
-        pad.analog = {};
+        std::fill_n(pad.analog, 8, uint8_t(0));
         pad.analog[4] = boost;
         pad.analog[6] = left_trigger;
         pad.analog[7] = right_trigger;
