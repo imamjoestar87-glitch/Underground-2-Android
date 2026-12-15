@@ -258,7 +258,7 @@ enum RowId { kRenderResolution, kMaxFps, kVsync, kFpsCounter, kAniso, kAudioOutp
              kGyroSensitivity, kTouchOpacity, kTouchSize, kTouchEdit, kCheckUpdates, kAspectRatio, kScreenFilter,
              kAntiAliasing, kFpsPosition, kFpsTemps, kStickMode, kBloom, kFog, kDonate, kGithub, kYoutube, kFpsUsage,
              kShaderPreload, kRain, kParticles, kShifting, kResetKeyboard, kResetController, kPadPreset, kCheatCash,
-             kCheatNitrous, kCheatGhostCars, kCheatDrift, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift, kMotionBlur };
+             kCheatNitrous, kCheatGhostCars, kCheatDrift, kCheatUnlockAll, kVibration, kHdr, kFpsStyle, kRoadReflections, kCheatDragShift, kMotionBlur, kCinematicMode };
 
 using rows::Kind;
 using rows::Row;
@@ -306,6 +306,7 @@ constexpr Row kTouchRows[] = {
 constexpr Row kGeneralRows[] = {
     {Kind::Value, kLanguage, "LANGUAGE"},
     {Kind::Value, kAudioOutput, "AUDIO OUTPUT"},
+    {Kind::Value, kCinematicMode, "CINEMATIC FREE CAMERA"},
 };
 
 // src/game/game.cpp's ApplyCheats keeps them on while they are set
@@ -384,6 +385,7 @@ bool* ToggleFlag(Settings& s, int id) {
         case kCheatDrift: return &o.cheat_drift;
         case kCheatUnlockAll: return &o.cheat_unlock_all;
         case kCheatDragShift: return &o.cheat_drag_shift;
+        case kCinematicMode: return &o.cinematic_mode;
         default: return nullptr;
     }
 }
