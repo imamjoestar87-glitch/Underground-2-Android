@@ -31,6 +31,22 @@ this repository's runtime tests:
 The reported camera-key size is `0xD0` (not NFSMW's `0xE0`). Any save/restore
 implementation must use NFSU2's verified layout and must not copy MW offsets.
 
+## Additional static verification from the supplied XBE
+
+The supplied `default.xbe` has XBEH magic and its `.text` section maps from VA `0x11000` to file offset `0x1000`. Static disassembly confirms the following details for this exact file (runtime behavior is still untested):
+
+| Item | Verified observation | Status |
+|---|---|---|
+| Pause menu mode selector | At `0xF02B1–0xF02C6`, the game tests `0x3CC470`: zero calls `0x0DA230`; nonzero calls `0x0DA4D0` | Confirms the existing source comments' Free Roam/Race split for pause setup; treat `0x3CC470` as a mode selector, not a boolean, until all values are mapped |
+| Free Roam pause setup | `0x0DA230` | Statically verified call target of the zero branch |
+| Race pause setup | `0x0DA4D0` | Statically verified call target of the nonzero branch |
+| Camera update | `0x055C80` copies `0x34` dwords (`0xD0` bytes) from the camera object to `camera + 0xD0`; it stores the supplied delta-time at `camera + 0x274` | Static disassembly confirms the `0xD0` key/snapshot size and dt field; full ABI and matrix semantics still need careful wrapper review |
+| Projection | `0x0A33F0` reads the camera pointer from `view + 0x40` and reads a 16-bit field at `camera + 0xC4` | Static disassembly confirms pointer and FOV-field offsets |
+| View iteration | `0x0AEA90` loops indices 0 through `0x15`, computes `0x3F5AC0 + index * 0x70`, and calls projection for active views | Confirms table base, stride and 22-view iteration |
+| Render call path | `0x18A6A0` calls `0x0AEA90` at `0x18A747`; `0x0AEA90` also has other call sites | Do not treat `0x0AEA90` as a unique once-per-frame hook without checking caller context |
+
+The pause-menu split provides a safer first UI gate: add the Cinematic Mode entry only through the Free Roam setup path (`0x0DA230`), not the Race setup path. For actual camera activation, also require a verified live Free Roam/gameplay condition and validate the camera pointer before any write. The value `0x3CC470 == 0` is strong static evidence for the Free Roam pause-menu branch, but it must not be the only guard outside that setup path.
+
 ## Implementation sequence
 
 1. Confirm the exact Free Roam state and distinguish it from all race states.
