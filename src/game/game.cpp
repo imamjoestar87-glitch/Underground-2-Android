@@ -17,6 +17,7 @@
 #include "common/music.h"
 #include "common/options.h"
 #include "core/log.h"
+#include "core/input.h"
 #include "cpu/x86_ops.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
@@ -28,6 +29,10 @@ namespace game {
 std::atomic<bool> g_replace_music{false};
 std::atomic<uint32_t> g_music_level{0}, g_music_handle{0};
 std::atomic<bool> g_own_banner{false};  // src/game/music.cpp lets the banner through only while this is set
+input::Pad g_cinematic_pad{};
+uint32_t g_cinematic_camera = 0;
+float g_cinematic_position[3]{};
+float g_cinematic_yaw = 0.0f, g_cinematic_pitch = 0.0f;
 
 // the game's fonts are Latin-1
 static std::string MusicLatin1(const std::string& text) {
@@ -77,6 +82,8 @@ static uint32_t MusicEntry(const music::Song& song) {
 }
 
 void MusicFrame(X86Context& ctx) {
+    const Options& options = Opt();
+    g_cinematic_pad = options.cinematic_mode ? input::Poll(0) : input::Pad{};
     uint32_t flow = kernel::R32(0x428E34);
     // Audio Options sliders: AOFEMusicVol then AOIGMusicVol (0xCE680); their callbacks
     // 0xB4940 / 0xB49F0 write these floats and pass the settings to 0x76A70.
@@ -145,11 +152,81 @@ void ApplyCheats() {
     }
 }
 
+// Free Roam camera override. XBE evidence: view 0 active flag +8, camera pointer +0x40;
+// camera update 0x55C80 stores a homogeneous eye position at camera+0x60 (w=1), and
+// projection reads the 16-bit FOV at camera+0xC4. Direction/up at +0x40/+0x50 remain
+// a working interpretation and must be checked in a live game session.
+void CinematicCameraUpdate(uint32_t camera) {
+    const Options& options = Opt();
+    const bool free_roam = kernel::R32(0x428E34) == 6 &&
+                           mem::IsCommitted(0x3CC470) && kernel::R32(0x3CC470) == 0;
+    if (!options.cinematic_mode || !free_roam || !mem::IsCommitted(0x3F5AC0 + 0x48)) {
+        g_cinematic_camera = 0;
+        return;
+    }
+    if (!kernel::G<uint8_t>(0x3F5AC0 + 8)) { g_cinematic_camera = 0; return; }
+    const uint32_t active_camera = kernel::R32(0x3F5AC0 + 0x40);
+    if (!camera || camera != active_camera || !mem::IsCommitted(camera + 0xC8)) return;
+    if (g_cinematic_camera != camera) {
+        g_cinematic_camera = camera;
+        float fx = kernel::G<float>(camera + 0x40), fy = kernel::G<float>(camera + 0x44), fz = kernel::G<float>(camera + 0x48);
+        const float length = std::sqrt(fx * fx + fy * fy + fz * fz);
+        if (std::isfinite(length) && length > 0.001f) {
+            fx /= length; fy /= length; fz /= length;
+            g_cinematic_yaw = std::atan2(fx, fz);
+            g_cinematic_pitch = std::asin(std::clamp(fy, -1.0f, 1.0f));
+        } else { g_cinematic_yaw = 0.0f; g_cinematic_pitch = 0.0f; }
+        for (int i = 0; i < 3; i++) {
+            const float p = kernel::G<float>(camera + 0x60 + uint32_t(i) * 4);
+            g_cinematic_position[i] = std::isfinite(p) ? p : 0.0f;
+        }
+    }
+    float dt = kernel::G<float>(camera + 0x274);
+    if (!std::isfinite(dt) || dt <= 0.0f || dt > 0.1f) dt = 1.0f / 60.0f;
+    const input::Pad& pad = g_cinematic_pad;
+    if (pad.connected) {
+        constexpr float kAxis = 1.0f / 32767.0f;
+        const float lx = std::clamp(float(pad.lx) * kAxis, -1.0f, 1.0f);
+        const float ly = std::clamp(float(pad.ly) * kAxis, -1.0f, 1.0f);
+        const float rx = std::clamp(float(pad.rx) * kAxis, -1.0f, 1.0f);
+        const float ry = std::clamp(float(pad.ry) * kAxis, -1.0f, 1.0f);
+        g_cinematic_yaw += rx * 1.8f * dt;
+        g_cinematic_pitch = std::clamp(g_cinematic_pitch + ry * 1.35f * dt, -1.48f, 1.48f);
+        const float sy = std::sin(g_cinematic_yaw), cy = std::cos(g_cinematic_yaw);
+        const float sp = std::sin(g_cinematic_pitch), cp = std::cos(g_cinematic_pitch);
+        const float fx = sy * cp, fy = sp, fz = cy * cp;
+        const float right_x = cy, right_z = -sy;
+        float vertical = (pad.buttons & (1u << 0) ? 1.0f : 0.0f) - (pad.buttons & (1u << 1) ? 1.0f : 0.0f);
+        vertical += (float(pad.analog[7]) - float(pad.analog[6])) / 255.0f;
+        const float speed = (pad.analog[7] > 200 ? 30.0f : 12.0f) * dt;
+        g_cinematic_position[0] += (fx * ly + right_x * lx) * speed;
+        g_cinematic_position[1] += (fy * ly + vertical) * speed;
+        g_cinematic_position[2] += (fz * ly + right_z * lx) * speed;
+        kernel::G<float>(camera + 0x40) = fx;
+        kernel::G<float>(camera + 0x44) = fy;
+        kernel::G<float>(camera + 0x48) = fz;
+        kernel::G<float>(camera + 0x4C) = 0.0f;
+        kernel::G<float>(camera + 0x50) = -sy * sp;
+        kernel::G<float>(camera + 0x54) = cp;
+        kernel::G<float>(camera + 0x58) = -cy * sp;
+        kernel::G<float>(camera + 0x5C) = 0.0f;
+    }
+    for (int i = 0; i < 3; i++) kernel::G<float>(camera + 0x60 + uint32_t(i) * 4) = g_cinematic_position[i];
+    kernel::G<float>(camera + 0x6C) = 1.0f;
+}
 // every language of the disc is offered (src/game/language.cpp picks the game's), and Indonesian, which translates the
 // host's own panels and, from language.cpp, the game's text
 bool LanguageAvailable(const std::string& code) { return KnownLanguage(code); }
 
 }  // namespace game
+
+using namespace game;
+X86_EXTERN_FUNC(__imp__sub_00055C80);
+X86_FUNC(sub_00055C80) {
+    const uint32_t camera = ctx.ecx;
+    __imp__sub_00055C80(ctx, base);
+    game::CinematicCameraUpdate(camera);
+}
 
 namespace app {
 
