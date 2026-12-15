@@ -205,11 +205,9 @@ void CinematicCameraUpdate(uint32_t camera) {
         kernel::G<float>(camera + 0x40) = fx;
         kernel::G<float>(camera + 0x44) = fy;
         kernel::G<float>(camera + 0x48) = fz;
-        kernel::G<float>(camera + 0x4C) = 0.0f;
         kernel::G<float>(camera + 0x50) = -sy * sp;
         kernel::G<float>(camera + 0x54) = cp;
         kernel::G<float>(camera + 0x58) = -cy * sp;
-        kernel::G<float>(camera + 0x5C) = 0.0f;
     }
     for (int i = 0; i < 3; i++) kernel::G<float>(camera + 0x60 + uint32_t(i) * 4) = g_cinematic_position[i];
     kernel::G<float>(camera + 0x6C) = 1.0f;
