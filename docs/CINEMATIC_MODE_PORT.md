@@ -38,7 +38,7 @@ by that disassembly and must not be used as implementation addresses yet.
 
 | Candidate | Previous claim | Current status |
 |---|---|---|
-| View table `0x3F5AC0`, stride `0x70` | 22-entry view table | Unverified |
+| View table `0x3F5AC0`, stride `0x70` | Indexed helper at VA `0x895A0` computes base + index × stride | Table base/stride verified; entry semantics unverified |
 | Camera pointer at view `+0x40` | Active camera pointer | Unverified |
 | Projection `0x0A33F0` | Reads view camera and FOV | Retracted pending correct function identification |
 | FOV at camera `+0xC4` | 16-bit FOV | Unverified |
@@ -47,14 +47,27 @@ by that disassembly and must not be used as implementation addresses yet.
 | Pause selector `0x3CC470` at `0x0F02B1` | Chooses Free Roam/Race pause setup | Retracted pending correct call-site identification |
 | Free Roam pause setup `0x0DA230` | Free Roam setup function | Address not yet independently verified |
 | Race pause setup `0x0DA4D0` | Race setup function | Address not yet independently verified |
+| Race view path VA `0xA1F30` | Checks flow state 6 and processes view entries 1–3 | Statically verified; do not reuse as a Free Roam hook |
 | Game-flow state `0x428E34`, value 6 | Race state | Supported by existing `src/game/game.cpp` comments and `Racing()`; does not identify Free Roam |
 
 The existing source does independently establish that the host calls
 `game::MusicFrame`, `game::FeFrame`, `game::OptionsFrame`,
 `game::ApplyCheats`, `game::EffectsFrame`, and
 `game::DragShiftFrame` from the D3D present path. It also establishes the
-current race check: `kernel::R32(0x428E34) == 6`. This is not enough to
-safely identify the Free Roam camera or to write its memory.
+current race check: `kernel::R32(0x428E34) == 6`.
+
+A second correctly mapped disassembly pass establishes two narrower facts:
+
+- VA `0x895A0` is a small helper that returns `0x3F5AC0 + index * 0x70`.
+  This confirms the table base and stride, but not the meaning of every field.
+- VA `0xA1F30` checks `0x428E34 == 6` before iterating view indices 1 through
+  3. It tests a byte at each entry `+0x08`, then follows a pointer at `+0x58`
+  and checks the object at `+0x10`. This is a race-state view-processing path;
+  it is not evidence of a Free Roam camera hook.
+
+These observations narrow the search but do not identify the Free Roam camera
+writer, its matrix ABI, or the safe activation condition. No camera writes are
+justified yet.
 
 ## Implementation sequence
 
