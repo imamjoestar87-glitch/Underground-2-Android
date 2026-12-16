@@ -21,8 +21,10 @@
 
 #ifdef __ANDROID__
 #include <fcntl.h>
+#include <jni.h>
 #include <unistd.h>
 
+#include <SDL3/SDL_system.h>
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
 #include <media/NdkMediaMuxer.h>
@@ -93,15 +95,18 @@ std::vector<uint8_t> Scale(const std::vector<uint8_t>& src, uint32_t w, uint32_t
     return out;
 }
 
-// BGRA, ow x oh (even), to NV12: Y then the interleaved U and V at half size; BT.709, limited range
-void ToNv12(const std::vector<uint8_t>& bgra, uint32_t ow, uint32_t oh, uint8_t* out) {
+// BGRA, ow x oh, into the encoder's buffer as it lays it out: stride bytes a row, slice rows a plane. NV12 (Y, then U and
+// V interleaved) or, when that is what it takes, I420 (Y, U, V planes); BT.709, limited range
+void ToYuv(const std::vector<uint8_t>& bgra, uint32_t ow, uint32_t oh, int32_t stride, int32_t slice, int32_t color,
+           uint8_t* out) {
     uint8_t* yp = out;
-    uint8_t* uv = out + size_t(ow) * oh;
+    uint8_t* uv = out + size_t(stride) * size_t(slice);
     for (uint32_t y = 0; y < oh; y++) {
         const uint8_t* row = &bgra[size_t(y) * ow * 4];
+        uint8_t* dst = yp + size_t(y) * size_t(stride);
         for (uint32_t x = 0; x < ow; x++) {
             int b = row[x * 4], g = row[x * 4 + 1], r = row[x * 4 + 2];
-            yp[size_t(y) * ow + x] = uint8_t(((47 * r + 157 * g + 16 * b + 128) >> 8) + 16);
+            dst[x] = uint8_t(((47 * r + 157 * g + 16 * b + 128) >> 8) + 16);
         }
     }
     for (uint32_t y = 0; y < oh; y += 2) {
@@ -111,9 +116,17 @@ void ToNv12(const std::vector<uint8_t>& bgra, uint32_t ow, uint32_t oh, uint8_t*
             int b = (r0[x * 4] + r0[x * 4 + 4] + r1[x * 4] + r1[x * 4 + 4] + 2) >> 2;
             int g = (r0[x * 4 + 1] + r0[x * 4 + 5] + r1[x * 4 + 1] + r1[x * 4 + 5] + 2) >> 2;
             int r = (r0[x * 4 + 2] + r0[x * 4 + 6] + r1[x * 4 + 2] + r1[x * 4 + 6] + 2) >> 2;
-            size_t at = size_t(y / 2) * ow + x;
-            uv[at] = uint8_t(((-26 * r - 87 * g + 112 * b + 128) >> 8) + 128);
-            uv[at + 1] = uint8_t(((112 * r - 102 * g - 10 * b + 128) >> 8) + 128);
+            uint8_t u = uint8_t(((-26 * r - 87 * g + 112 * b + 128) >> 8) + 128);
+            uint8_t v = uint8_t(((112 * r - 102 * g - 10 * b + 128) >> 8) + 128);
+            if (color == 21) {
+                uv[size_t(y / 2) * size_t(stride) + x] = u;
+                uv[size_t(y / 2) * size_t(stride) + x + 1] = v;
+            } else {
+                uint8_t* up = uv;
+                uint8_t* vp = uv + size_t(stride / 2) * size_t(slice / 2);
+                up[size_t(y / 2) * size_t(stride / 2) + x / 2] = u;
+                vp[size_t(y / 2) * size_t(stride / 2) + x / 2] = v;
+            }
         }
     }
 }
@@ -133,6 +146,62 @@ std::atomic<bool> g_running{false};
 std::thread g_thread;
 
 #ifdef __ANDROID__
+// the gallery told of a new file (MediaScannerConnection.scanFile), as it shows it only once it is
+void Scan(const std::string& path, const char* mime) {
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return;
+    jclass scanner = env->FindClass("android/media/MediaScannerConnection");
+    jclass string = env->FindClass("java/lang/String");
+    if (scanner && string) {
+        jmethodID scan = env->GetStaticMethodID(scanner, "scanFile",
+            "(Landroid/content/Context;[Ljava/lang/String;[Ljava/lang/String;"
+            "Landroid/media/MediaScannerConnection$OnScanCompletedListener;)V");
+        jobjectArray paths = env->NewObjectArray(1, string, env->NewStringUTF(path.c_str()));
+        jobjectArray types = env->NewObjectArray(1, string, env->NewStringUTF(mime));
+        if (scan) env->CallStaticVoidMethod(scanner, scan, activity, paths, types, nullptr);
+        env->DeleteLocalRef(paths);
+        env->DeleteLocalRef(types);
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (scanner) env->DeleteLocalRef(scanner);
+    if (string) env->DeleteLocalRef(string);
+    env->DeleteLocalRef(activity);
+}
+
+// the H.264 encoder for w x h frames of the colour format (21 NV12, 19 I420), started; its input buffers' stride and
+// slice height as it reports them
+bool OpenCodec(AMediaCodec*& codec, uint32_t w, uint32_t h, int32_t color, int32_t& stride, int32_t& slice) {
+    AMediaFormat* f = AMediaFormat_new();
+    AMediaFormat_setString(f, "mime", "video/avc");
+    AMediaFormat_setInt32(f, "width", int32_t(w));
+    AMediaFormat_setInt32(f, "height", int32_t(h));
+    AMediaFormat_setInt32(f, "color-format", color);
+    AMediaFormat_setInt32(f, "bitrate", int32_t(double(w) * h * kVideoFps * 0.25));
+    AMediaFormat_setInt32(f, "frame-rate", kVideoFps);
+    AMediaFormat_setInt32(f, "i-frame-interval", 1);
+    AMediaFormat_setInt32(f, "color-standard", 1);  // BT.709
+    AMediaFormat_setInt32(f, "color-range", 2);     // limited
+    codec = AMediaCodec_createEncoderByType("video/avc");
+    bool ok = codec && AMediaCodec_configure(codec, f, nullptr, nullptr, AMEDIACODEC_CONFIGURE_FLAG_ENCODE) == AMEDIA_OK &&
+              AMediaCodec_start(codec) == AMEDIA_OK;
+    AMediaFormat_delete(f);
+    if (!ok) {
+        if (codec) AMediaCodec_delete(codec);
+        codec = nullptr;
+        return false;
+    }
+    stride = slice = 0;
+    if (AMediaFormat* in = AMediaCodec_getInputFormat(codec)) {
+        AMediaFormat_getInt32(in, "stride", &stride);
+        AMediaFormat_getInt32(in, "slice-height", &slice);
+        AMediaFormat_delete(in);
+    }
+    if (stride < int32_t(w)) stride = int32_t(w);
+    if (slice < int32_t(h)) slice = int32_t(h);
+    return true;
+}
+
 void Encode(uint32_t ow, uint32_t oh, std::string path) {
     AMediaCodec* codec = nullptr;
     AMediaMuxer* mux = nullptr;
@@ -140,6 +209,7 @@ void Encode(uint32_t ow, uint32_t oh, std::string path) {
     ssize_t track = -1;
     bool muxing = false, failed = false, eos_seen = false;
     int64_t frames = 0;
+    int32_t color = 21, stride = int32_t(ow), slice = int32_t(oh);
     std::string err;
 
     // what the encoder has made, into the file; true once its end is through
@@ -171,28 +241,13 @@ void Encode(uint32_t ow, uint32_t oh, std::string path) {
     };
 
     do {
-        codec = AMediaCodec_createEncoderByType("video/avc");
-        if (!codec) {
-            err = "no H.264 encoder";
-            failed = true;
-            break;
-        }
-        AMediaFormat* f = AMediaFormat_new();
-        AMediaFormat_setString(f, "mime", "video/avc");
-        AMediaFormat_setInt32(f, "width", int32_t(ow));
-        AMediaFormat_setInt32(f, "height", int32_t(oh));
-        AMediaFormat_setInt32(f, "bitrate", int32_t(double(ow) * oh * kVideoFps * 0.25));
-        AMediaFormat_setInt32(f, "frame-rate", kVideoFps);
-        AMediaFormat_setInt32(f, "i-frame-interval", 1);
-        AMediaFormat_setInt32(f, "color-format", 21);  // COLOR_FormatYUV420SemiPlanar: NV12
-        AMediaFormat_setInt32(f, "color-standard", 1);  // BT.709
-        AMediaFormat_setInt32(f, "color-range", 2);     // limited
-        media_status_t st = AMediaCodec_configure(codec, f, nullptr, nullptr, AMEDIACODEC_CONFIGURE_FLAG_ENCODE);
-        AMediaFormat_delete(f);
-        if (st != AMEDIA_OK || AMediaCodec_start(codec) != AMEDIA_OK) {
-            err = "encoder configure";
-            failed = true;
-            break;
+        if (!OpenCodec(codec, ow, oh, 21, stride, slice)) {  // NV12, else I420
+            color = 19;
+            if (!OpenCodec(codec, ow, oh, 19, stride, slice)) {
+                err = "no H.264 encoder takes the size";
+                failed = true;
+                break;
+            }
         }
         fd = open(path.c_str(), O_CREAT | O_RDWR | O_TRUNC, 0644);
         if (fd < 0) {
@@ -207,7 +262,7 @@ void Encode(uint32_t ow, uint32_t oh, std::string path) {
         }
     } while (false);
 
-    std::vector<uint8_t> nv12(size_t(ow) * oh * 3 / 2);
+    std::vector<uint8_t> nv12(size_t(stride) * size_t(slice) * 3 / 2);
     uint32_t warned = 0;
     for (;;) {
         Frame fr;
@@ -225,7 +280,7 @@ void Encode(uint32_t ow, uint32_t oh, std::string path) {
         g_vcv.notify_all();
         if (failed) continue;  // the rest are let go
         std::vector<uint8_t> scaled = Scale(fr.px, fr.w, fr.h, ow, oh);
-        ToNv12(scaled, ow, oh, nv12.data());
+        ToYuv(scaled, ow, oh, stride, slice, color, nv12.data());
         ssize_t in = -1;
         for (int tries = 0; tries < 200 && (in = AMediaCodec_dequeueInputBuffer(codec, 10000)) < 0; tries++) drain(0);
         if (in < 0) {
@@ -274,7 +329,9 @@ void Encode(uint32_t ow, uint32_t oh, std::string path) {
         LOGR("capture: video failed, %s (%lld frames)", err.empty() ? "no frames" : err.c_str(), (long long)frames);
         Say("VIDEO FAILED");
     } else {
-        LOGR("capture: video %ux%u, %lld frames saved to %s", ow, oh, (long long)frames, path.c_str());
+        LOGR("capture: video %ux%u, %lld frames, colour %d stride %d slice %d, saved to %s", ow, oh, (long long)frames,
+             color, stride, slice, path.c_str());
+        Scan(path, "video/mp4");
         Say("VIDEO SAVED");
     }
     {
@@ -315,6 +372,9 @@ void SavePhoto(std::vector<uint8_t>&& bgra, uint32_t w, uint32_t h, uint32_t out
         if (s) SDL_DestroySurface(s);
         if (ok) {
             LOGR("capture: photo %ux%u saved to %s", w, h, path.c_str());
+#ifdef __ANDROID__
+            Scan(path, "image/png");
+#endif
             Say("PHOTO SAVED");
         } else {
             LOGR("capture: photo not saved to %s: %s", path.c_str(), SDL_GetError());
@@ -331,13 +391,12 @@ bool VideoBegin() {
     if (g_thread.joinable()) g_thread.join();
     float aspect = game::Aspect();
     if (!(aspect > 0.5f && aspect < 4.0f)) aspect = 16.0f / 9.0f;
-    uint32_t oh = kVideoLines, ow = uint32_t(std::lround(float(oh) * aspect));
+    // multiples of 16, as encoders take them; 1920 wide at most
+    uint32_t oh = kVideoLines, ow = uint32_t(std::lround(float(oh) * aspect / 16.0f)) * 16;
     if (ow > kVideoMaxWidth) {
         ow = kVideoMaxWidth;
-        oh = uint32_t(std::lround(float(ow) / aspect));
+        oh = std::max(16u, uint32_t(std::lround(float(ow) / aspect / 16.0f)) * 16);
     }
-    ow &= ~1u;
-    oh &= ~1u;
     std::error_code ec;
     std::filesystem::path dir = Folder("/storage/emulated/0/Movies/Underground2", "videos");
     std::filesystem::create_directories(dir, ec);
