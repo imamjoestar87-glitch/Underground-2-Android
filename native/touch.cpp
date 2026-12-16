@@ -729,6 +729,20 @@ bool ShiftShown(size_t i) {
     return true;
 }
 
+// CINEMATIC MODE: the menu's own buttons (dpad, A, B) in the middle of the screen, clear of the zoom pedals
+struct NavPos {
+    const char* id;
+    float x, y;
+};
+constexpr NavPos kCineNav[] = {{"menu_up", 0.34f, 0.54f},    {"menu_down", 0.34f, 0.82f},
+                               {"menu_left", 0.265f, 0.68f}, {"menu_right", 0.415f, 0.68f},
+                               {"menu_back", 0.50f, 0.54f},  {"menu_ok", 0.50f, 0.82f}};
+const NavPos* CineNavOf(const char* id) {
+    for (const NavPos& n : kCineNav)
+        if (!std::strcmp(n.id, id)) return &n;
+    return nullptr;
+}
+
 // CINEMATIC MODE: the pause menu is still FEng's up, but hidden; the touch controls treat it as gone
 bool FeUp() { return game::FeMenuShown() && !game::CinematicActive(); }
 
@@ -741,7 +755,8 @@ bool ButtonShown(size_t i) {
     // the options in it: they take the finger as their pointer, the pad's controls would hide them
     // the menus' own A and B over a menu, whether in a race or out (not over the loading screens: an A landing on one
     // crashed it)
-    if (game::CinematicActive() && !b.menu) {
+    if (game::CinematicActive() && b.menu) return CineNavOf(b.id) != nullptr;
+    if (game::CinematicActive()) {
         // LT out and RT in (zoom), Black up and White down (height), Start hides the menu, Back picks the item
         return b.keep || b.press == kAnalogLT || b.press == kAnalogRT || b.press == 4 || b.press == 5 ||
                b.press == kBit + 4 || b.press == kBit + 5;
@@ -802,6 +817,12 @@ void DrawArt(ImDrawList* dl, const Art& a, ImVec2 c, float hh, ImU32 tint, float
 }
 
 void Centre(size_t i, float& cx, float& cy) {
+    if (i < kButtonCount && kButtons[i].menu && !g_editing && game::CinematicActive())
+        if (const NavPos* n = CineNavOf(kButtons[i].id)) {
+            cx = n->x * Width();
+            cy = n->y * Height();
+            return;
+        }
     cx = g_layout[i].x * Width();
     cy = g_layout[i].y * Height();
 }
@@ -1895,7 +1916,7 @@ void Draw() {
         }
     }
     if (editing ? g_page == EditPage::Race
-                : !app::MenuOpen() && game::Racing() && !game::FeIntro() && !FeUp() && !game::FeHudWaiting())
+                : !app::MenuOpen() && game::Racing() && !game::FeIntro() && !FeUp() && !game::FeHudWaiting() && !game::CinematicActive())
         for (size_t s : {kStick, kRStick}) DrawStick(dl, th, s);
     if (editing) {
         if (g_selected >= 0 && IsStick(size_t(g_selected))) {
