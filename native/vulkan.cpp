@@ -4281,7 +4281,13 @@ void VulkanBackend::Present(const Surface& front) {
         EndRender();
         Transition(t->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         std::vector<uint8_t> px;
-        if (ReadBack(t->img, t->w, t->h, px)) capture::SavePhoto(std::move(px), t->w, t->h);
+        if (ReadBack(t->img, t->w, t->h, px)) {
+            // as the screen shows it: the game's aspect, as large as the screen holds
+            float aspect = game::Aspect(), sw = float(swap_extent_.width), sh = float(swap_extent_.height);
+            float vw = std::min(sw, sh * aspect), vh = vw / aspect;
+            uint32_t out_w = uint32_t(vw) & ~1u, out_h = uint32_t(vh) & ~1u;
+            capture::SavePhoto(std::move(px), t->w, t->h, out_w, out_h);
+        }
         else capture::Failed("read back");
         if (gpu_failed_) return;
     }
