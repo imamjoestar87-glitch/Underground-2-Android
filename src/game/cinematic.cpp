@@ -111,13 +111,15 @@ bool g_first_pad = true;
 std::chrono::steady_clock::time_point g_last;
 
 // the menu: D-pad up and down pick an item, A does it, B closes it (hidden, B leaves); a click or touch does it too
-enum Item { kAddKey, kUndoKey, kClearKeys, kPlayPath, kPathSpeed, kResetCamera, kPhoto, kHideMenu, kExit, kItems };
+enum Item { kAddKey, kUndoKey, kClearKeys, kPlayPath, kSaveVideo, kPathSpeed, kResetCamera, kPhoto, kHideMenu, kExit, kItems };
 std::atomic<bool> g_menu{true};
 std::atomic<int> g_sel{kAddKey};
 std::atomic<int> g_tap{-1};  // an item clicked; with kTapLeft or kTapRight, the speed's arrows
 constexpr int kTapLeft = 0x100, kTapRight = 0x200;
 std::atomic<float> g_menu_rect[4] = {0, 0, 0, 0};
 constexpr float kSpeeds[] = {0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f};
+std::atomic<bool> g_recording{false};  // the path plays a fixed step a frame into a video
+constexpr float kRecFps = 30.0f;
 
 // keyframes: the menu adds the camera as it is, takes the last back or all of them, and plays them as one path
 struct Key {
@@ -308,6 +310,7 @@ void Leave(const char* why) {
         std::memcpy(kernel::HostPtr(g_camera), g_saved, kCamSaved);
     g_active = false;
     g_playing = false;
+    if (g_recording.exchange(false)) capture::VideoFinish();
     g_drain_until = Now() + 1.5;
     g_drain = true;
     if (why) LOGR("cinematic: off, %s", why);
@@ -325,6 +328,14 @@ bool Act(int item, int dir) {
             if (g_keys.size() >= 2) {
                 PreparePath();
                 g_play_t = 0;
+                g_playing = true;
+            }
+            break;
+        case kSaveVideo:
+            if (g_keys.size() >= 2 && !capture::Recording() && capture::VideoBegin()) {
+                PreparePath();
+                g_play_t = 0;
+                g_recording = true;
                 g_playing = true;
             }
             break;
@@ -393,6 +404,7 @@ void Step(X86Context& ctx) {
     } else {
         leave = Pressed(1);  // B, the menu hidden: out
     }
+    if (!g_playing && g_recording.exchange(false)) capture::VideoFinish();  // B or Start stopped it: what it has is kept
     g_key_count = int(g_keys.size());
     g_prev_buttons = p.buttons;
     std::memcpy(g_prev_analog, p.analog, 8);
@@ -402,12 +414,22 @@ void Step(X86Context& ctx) {
     }
     if (g_playing) {
         // RT faster, LT slower, a quarter to four times
-        g_play_speed = std::clamp(
+        const bool rec = g_recording;
+        const float step = rec ? 1.0f / kRecFps : dt;  // a video's frame is a fixed step of the path
+        if (!rec)
+            g_play_speed = std::clamp(
             g_play_speed.load() * std::exp((Trigger(p.analog[7]) - Trigger(p.analog[6])) * dt * 1.2f), 0.25f, 4.0f);
-        g_play_t += dt * g_play_speed;
+        g_play_t += step * g_play_speed;
         SetFly(PathAt(g_play_t));
         if (g_play_t >= PathSeconds()) g_playing = false;  // stays on the last key
-        WriteCamera(ctx, g_camera, g_fly, dt);
+        if (rec) {
+            capture::VideoRequestFrame();  // the frame about to be presented is one of the video
+            if (!g_playing) {              // the last of them
+                g_recording = false;
+                capture::VideoFinish();
+            }
+        }
+        WriteCamera(ctx, g_camera, g_fly, step);
         return;
     }
 
@@ -496,7 +518,13 @@ bool CinematicPad(int port, const input::Pad& pad) {
 // plays, so the picture is the game's alone. Its place is kept for the touch controls
 void DrawCinematicHud() {
     if (g_active && !app::MenuOpen()) {
-        const std::string toast = capture::Toast();  // a photo saved, a few seconds, over the picture's bottom
+        std::string toast = capture::Toast();  // a photo or video saved, a few seconds, over the picture's bottom
+        if (g_recording) {
+            char rec[48];
+            std::snprintf(rec, sizeof rec, "RECORDING %d%%   B: STOP",
+                          int(100.0f * float(g_play_t) / std::max(PathSeconds(), 0.01f)));
+            toast = rec;
+        }
         if (!toast.empty()) {
             const ImVec2 screen = ImGui::GetIO().DisplaySize;
             const float px = screen.y / 480.0f * 15.0f;
@@ -537,6 +565,7 @@ void DrawCinematicHud() {
         {"UNDO KEYFRAME", "", keys > 0},
         {"CLEAR KEYFRAMES", std::to_string(keys), keys > 0},
         {"PLAY PATH", "", keys >= 2},
+        {"SAVE VIDEO", "", keys >= 2 && !capture::Recording()},
         {"PATH SPEED", speed, true},
         {"RESET CAMERA", "", true},
         {"TAKE PHOTO", "", true},

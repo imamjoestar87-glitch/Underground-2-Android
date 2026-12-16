@@ -4291,6 +4291,14 @@ void VulkanBackend::Present(const Surface& front) {
         else capture::Failed("read back");
         if (gpu_failed_) return;
     }
+    // CINEMATIC MODE's video: each frame of the path, as it is presented
+    if (t && !t->depth && capture::VideoFrameWanted()) {
+        EndRender();
+        Transition(t->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        std::vector<uint8_t> px;
+        if (ReadBack(t->img, t->w, t->h, px)) capture::VideoPush(std::move(px), t->w, t->h);
+        if (gpu_failed_) return;
+    }
     uint32_t index = 0;
     auto at = std::chrono::steady_clock::now();
     bool shown = AcquireImage(index);
