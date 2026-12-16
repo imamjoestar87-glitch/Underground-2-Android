@@ -34,6 +34,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "common/cinematic.h"
 #include "common/fe_mouse.h"
 #include "common/menu.h"
 #include "common/options.h"
@@ -95,6 +96,7 @@ constexpr const char* kHostOptions = "Linux Options";
 enum Picture : uint32_t { kAndroidPicture, kGraphicsPicture, kControllerPicture, kGeneralPicture, kExitPicture,
                           kTouchPicture, kKeyboardPicture, kPictures };
 constexpr uint32_t kExitName = 0x40;  // past the tabs' names
+constexpr uint32_t kCinematicName = 0x41;  // CINEMATIC MODE's name
 
 #include "game/option_icons.inc"  // kIconCount, kIconWidth, kIconHeight, kIcons (tools/option_icons.py)
 static_assert(kIconCount == kPictures, "tools/option_icons.py draws a picture for each of Picture");
@@ -338,6 +340,13 @@ void ExitReact(X86Context& ctx, uint8_t*) {
     ctx.esp = esp + 4 + 0x14;
 }
 
+// CINEMATIC MODE: Accept asks for the free camera; the pause menu stays (a "stays" icon)
+void CinematicReact(X86Context& ctx, uint8_t*) {
+    uint32_t esp = ctx.esp;
+    if (R32(esp + 8) == kAccept) CinematicRequest(true);
+    ctx.esp = esp + 4 + 0x14;
+}
+
 // The pause menus' Setups add QUIT TO MAIN MENU (and a race's other ways out, the icons with the texture 0x4C9E34E6)
 // last: ANDROID OPTIONS goes in before the first of them. While the game's Setup runs the screen has a copy of its
 // vtable whose add (+0x18) is PauseAdd, which adds ours ahead of that icon; a menu without one gets ours at its end.
@@ -350,6 +359,10 @@ void AddPauseIcon(X86Context& ctx, uint32_t menu) {
     static const uint32_t vt = Vtable(PauseReact);
     g_pause_ours = true;
     AddIcon(ctx, menu, 0, vt, false);
+    if (Racing()) {
+        static const uint32_t cvt = Vtable(CinematicReact);
+        AddIcon(ctx, menu, kGraphicsPicture, cvt, true, kCinematicName);  // placeholder picture
+    }
 }
 
 // add(icon), thiscall
@@ -565,6 +578,7 @@ void PutNames() {
     done = true;
     PutString(kNameHashes, Latin1(kHostOptions));
     PutString(kNameHashes + kExitName, Latin1(TitleCase(app::Ui("EXIT GAME"))));
+    PutString(kNameHashes + kCinematicName, Latin1(TitleCase(app::Ui("CINEMATIC MODE"))));
     for (int t = 0; t < kTabCount; t++) PutString(kNameHashes + 1 + uint32_t(t), Latin1(TitleCase(TabName(t))));
 }
 

@@ -5,6 +5,7 @@
 
 #include "app/app.h"
 #include "audio/output.h"
+#include "common/cinematic.h"
 #include "common/menu.h"
 #include "common/mouse_keyboard.h"
 #include "common/options.h"
@@ -30,6 +31,14 @@ void Pad(int port, input::Pad& pad) {
         if (idle) held = false;
     }
     if (panel || held) pad = input::Pad{.connected = pad.connected};
+    // CINEMATIC MODE: the pad is the camera's (kept first, then the game sees an empty pad)
+    if (CinematicPad(port, pad)) pad = input::Pad{.connected = pad.connected};
+}
+
+// the settings panel, then the cinematic mode's menu over it
+void Ui(double fps) {
+    app::DrawUi(fps);
+    DrawCinematicHud();
 }
 
 // no vibration while the keyboard and mouse are in use
@@ -131,7 +140,7 @@ const app::GameInfo app::kGame = {
     .loaded = nullptr,
     .window = nullptr,
     .message = nullptr,
-    .ui = app::DrawUi,
+    .ui = game::Ui,
     .pad = game::Pad,
     .rumble = game::Rumble,
 };
