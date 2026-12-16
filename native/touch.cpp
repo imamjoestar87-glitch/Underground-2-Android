@@ -29,6 +29,7 @@
 #include "app/app.h"
 #include "common/keys.h"
 #include "common/aspect.h"
+#include "common/cinematic.h"
 #include "common/fe_mouse.h"
 #include "common/fps_place.h"
 #include "common/hud_layout.h"
@@ -728,6 +729,9 @@ bool ShiftShown(size_t i) {
     return true;
 }
 
+// CINEMATIC MODE: the pause menu is still FEng's up, but hidden; the touch controls treat it as gone
+bool FeUp() { return game::FeMenuShown() && !game::CinematicActive(); }
+
 bool ButtonShown(size_t i) {
     const Button& b = kButtons[i];
     if (!SteeringShown(b.press) || !ShiftShown(i)) return false;
@@ -737,8 +741,13 @@ bool ButtonShown(size_t i) {
     // the options in it: they take the finger as their pointer, the pad's controls would hide them
     // the menus' own A and B over a menu, whether in a race or out (not over the loading screens: an A landing on one
     // crashed it)
-    if (b.menu) return game::FeMenuShown() && !game::FeIntro() && (game::FePromptButtons() & (1u << b.press));
-    if (!game::Racing() || game::FeIntro() || game::FeMenuShown()) return b.keep;
+    if (game::CinematicActive() && !b.menu) {
+        // LT out and RT in (zoom), Black up and White down (height), Start hides the menu, Back picks the item
+        return b.keep || b.press == kAnalogLT || b.press == kAnalogRT || b.press == 4 || b.press == 5 ||
+               b.press == kBit + 4 || b.press == kBit + 5;
+    }
+    if (b.menu) return FeUp() && !game::FeIntro() && (game::FePromptButtons() & (1u << b.press));
+    if (!game::Racing() || game::FeIntro() || FeUp()) return b.keep;
     // waiting for the HUD the race is on already: START pauses it
     if (game::FeHudWaiting()) return b.keep || b.press == kBit + 4;
     return true;
@@ -1192,7 +1201,7 @@ void TurnWheel(Finger& f) {
 
 // the game's menus (the front end's, a race's pause menu) take a touch off the controls as their pointer
 // (src/game/fe_mouse.cpp)
-bool FeMenu() { return !g_editing && game::FeMenuShown(); }
+bool FeMenu() { return !g_editing && FeUp(); }
 
 // the pointer at a point of the screen, in shares of the frame as the presenter letterboxes it
 void FePointer(float x, float y, float w, float h, bool down) {
@@ -1240,6 +1249,10 @@ void FingerDown(SDL_FingerID id, float x, float y) {
                 app::ToggleMenu();
             }
         }
+    } else if (game::CinematicActive()) {
+        f.role = game::CinematicMenuHit(x, y) ? Role::None : x < Width() * 0.5f ? Role::Stick : Role::Look;
+        if (f.role == Role::Stick) UpdateStick(f);
+        else if (f.role == Role::Look) StickOf(f, g_rstick_x, g_rstick_y, kRStick);
     } else if (FeMenu()) {
         f.role = Role::FeMouse;
         FePointer(x, y, Width(), Height(), true);
@@ -1351,7 +1364,7 @@ void KeyEvent(const SDL_KeyboardEvent& k) {
         } else {
             // the system's back (the key, the gesture) is the pad's B in the game's menus, which backs out of them;
             // in a race with no menu up B is a racing button, and back pauses (Start) instead
-            g_back_start = game::Racing() && !game::FeMenuShown();
+            g_back_start = game::Racing() && !FeUp();
             g_back_until = NowMs() + kBackTapMs;
         }
         return;
@@ -1476,6 +1489,8 @@ void Apply(int port, input::Pad& pad) {
     if (!g_wheel_held) g_wheel_turn = std::fabs(g_wheel_turn) < 1.0f ? 0.0f : g_wheel_turn * kWheelReturn;
     if (g_steering == Steering::Wheel) steer += g_wheel_turn / kWheelLock;
     if (g_steering == Steering::Tilt && !app::MenuOpen()) steer += gyro::Steer();
+    const bool cinematic = game::CinematicActive();
+    if (cinematic) steer = 0;  // no steering arrows, wheel or tilt on the free camera
     float sx = std::clamp(g_stick_x + steer, -1.0f, 1.0f);
     if (sx || g_stick_y) {
         used = true;
@@ -1485,7 +1500,13 @@ void Apply(int port, input::Pad& pad) {
     // the gear lever: Underground 2 shifts on X and Y, its right stick unused; pushed up it is X (shift up), pulled
     // down Y (shift down), held as the buttons would be
     constexpr float kLeverThrow = 0.5f;
-    if (g_rstick_y > kLeverThrow || g_rstick_y < -kLeverThrow) {
+    if (cinematic) {
+        if (g_rstick_x || g_rstick_y) {
+            used = true;
+            pad.rx = int16_t(std::clamp(g_rstick_x, -1.0f, 1.0f) * 32767.0f);
+            pad.ry = int16_t(std::clamp(g_rstick_y, -1.0f, 1.0f) * 32767.0f);
+        }
+    } else if (g_rstick_y > kLeverThrow || g_rstick_y < -kLeverThrow) {
         used = true;
         pad.analog[g_rstick_y > 0 ? kAnalogX : kAnalogY] = 0xFF;
     }
@@ -1874,7 +1895,7 @@ void Draw() {
         }
     }
     if (editing ? g_page == EditPage::Race
-                : !app::MenuOpen() && game::Racing() && !game::FeIntro() && !game::FeMenuShown() && !game::FeHudWaiting())
+                : !app::MenuOpen() && game::Racing() && !game::FeIntro() && !FeUp() && !game::FeHudWaiting())
         for (size_t s : {kStick, kRStick}) DrawStick(dl, th, s);
     if (editing) {
         if (g_selected >= 0 && IsStick(size_t(g_selected))) {
