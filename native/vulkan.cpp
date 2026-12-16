@@ -33,6 +33,7 @@
 
 #include "app/app.h"
 #include "common/aspect.h"
+#include "common/capture.h"
 #include "core/diag.h"
 #include "core/log.h"
 #include "d3d/gpu_frame.h"
@@ -4275,6 +4276,15 @@ void VulkanBackend::Present(const Surface& front) {
     if (t && LatchCpuWrite(*t)) UploadTarget(*t, front);
     if (ramp_dirty_) UploadGammaRamp();
     if (gpu_failed_) return;
+    // CINEMATIC MODE's photo: the game's frame as it is, before the menu and the controls are drawn over it
+    if (t && !t->depth && capture::TakePhotoRequest()) {
+        EndRender();
+        Transition(t->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        std::vector<uint8_t> px;
+        if (ReadBack(t->img, t->w, t->h, px)) capture::SavePhoto(std::move(px), t->w, t->h);
+        else capture::Failed("read back");
+        if (gpu_failed_) return;
+    }
     uint32_t index = 0;
     auto at = std::chrono::steady_clock::now();
     bool shown = AcquireImage(index);

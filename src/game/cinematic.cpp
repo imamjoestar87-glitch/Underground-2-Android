@@ -39,6 +39,7 @@
 #include <imgui.h>
 
 #include "common/aspect.h"
+#include "common/capture.h"
 #include "common/cinematic.h"
 #include "common/menu.h"
 #include "common/mouse_keyboard.h"
@@ -110,7 +111,7 @@ bool g_first_pad = true;
 std::chrono::steady_clock::time_point g_last;
 
 // the menu: D-pad up and down pick an item, A does it, B closes it (hidden, B leaves); a click or touch does it too
-enum Item { kAddKey, kUndoKey, kClearKeys, kPlayPath, kPathSpeed, kResetCamera, kHideMenu, kExit, kItems };
+enum Item { kAddKey, kUndoKey, kClearKeys, kPlayPath, kPathSpeed, kResetCamera, kPhoto, kHideMenu, kExit, kItems };
 std::atomic<bool> g_menu{true};
 std::atomic<int> g_sel{kAddKey};
 std::atomic<int> g_tap{-1};  // an item clicked; with kTapLeft or kTapRight, the speed's arrows
@@ -337,6 +338,7 @@ bool Act(int item, int dir) {
             break;
         }
         case kResetCamera: SetFly(KeyOf(g_start)); break;
+        case kPhoto: capture::RequestPhoto(); break;
         case kHideMenu: g_menu = false; break;
         case kExit: return true;
         default: break;
@@ -493,6 +495,20 @@ bool CinematicPad(int port, const input::Pad& pad) {
 // the menu at the left in amber, and under it the camera's own controls; nothing while hidden or while the path
 // plays, so the picture is the game's alone. Its place is kept for the touch controls
 void DrawCinematicHud() {
+    if (g_active && !app::MenuOpen()) {
+        const std::string toast = capture::Toast();  // a photo saved, a few seconds, over the picture's bottom
+        if (!toast.empty()) {
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            const float px = screen.y / 480.0f * 15.0f;
+            const std::string text = app::Ui(toast);
+            const ImVec2 size = ImGui::GetFont()->CalcTextSizeA(px, FLT_MAX, 0, text.c_str());
+            const ImVec2 at((screen.x - size.x) / 2, screen.y * 0.86f);
+            ImDrawList* t = ImGui::GetForegroundDrawList();
+            t->AddRectFilled(ImVec2(at.x - px, at.y - px * 0.5f), ImVec2(at.x + size.x + px, at.y + size.y + px * 0.5f),
+                             IM_COL32(22, 16, 8, 200), px * 0.3f);
+            t->AddText(ImGui::GetFont(), px, at, IM_COL32(236, 156, 40, 255), text.c_str());
+        }
+    }
     const bool shown = g_active && g_menu && !g_playing && !app::MenuOpen();
     if (!shown) {
         g_menu_rect[2] = 0;
@@ -523,6 +539,7 @@ void DrawCinematicHud() {
         {"PLAY PATH", "", keys >= 2},
         {"PATH SPEED", speed, true},
         {"RESET CAMERA", "", true},
+        {"TAKE PHOTO", "", true},
         {"HIDE MENU", "", true},
         {"EXIT", "", true},
     };
