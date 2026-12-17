@@ -39,3 +39,17 @@ X86_FUNC(sub_001890C0) {
     static uint32_t n = 0;
     if (logx::kVerbose && ++n % 120 == 0) LOGR("timing: dt %.5f", kernel::G<float>(0x428A0C));
 }
+
+// The player's steering, 0x2D560 (thiscall: the car's PlayerSteering; the pad's -1 to 1, the frame's dt, the player):
+// the wheel turns toward the pad by a rate times that dt. In slow motion the dt is short, and the wheel crawled under
+// the thumb, so this one gets the real time back: the world slows, the hands do not (as Most Wanted's speedbreaker
+// feels). Only a human's controls call it
+X86_EXTERN_FUNC(__imp__sub_0002D560);
+X86_FUNC(sub_0002D560) {
+    const float scale = game::g_time_scale;
+    if (scale != 1.0f) {
+        const float dt = std::bit_cast<float>(kernel::R32(ctx.esp + 8));
+        kernel::W32(ctx.esp + 8, std::bit_cast<uint32_t>(dt / scale));
+    }
+    __imp__sub_0002D560(ctx, base);
+}
