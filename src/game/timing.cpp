@@ -7,7 +7,9 @@
 // It also never lets the dt over a maximum, [0x3A4C64] frames of 1/60 s (3, read nowhere else): the console never
 // fell under 20 fps, but a phone does, and every slower frame lost the rest of its time, the game in slow motion.
 // The maximum is raised to 1/10 s; a longer frame (a hitch, a load) is still cut there rather than jump the cars.
+#include <algorithm>
 #include <bit>
+#include <cmath>
 
 #include "common/slowmo.h"
 #include "cpu/x86_ops.h"
@@ -25,10 +27,13 @@ X86_FUNC(sub_001890C0) {
     // slow motion: less of the frame's real time goes into the dt, so everything the dt feeds slows together. Only
     // in a race, and leaving one turns it off
     if (kernel::R32(0x428E34) != 6) game::g_slow_motion = false;
-    if (game::g_slow_motion) {
-        const float real = std::bit_cast<float>(kernel::R32(ctx.esp + 4));
-        kernel::W32(ctx.esp + 4, std::bit_cast<uint32_t>(real * game::kSlowMoScale));
-    }
+    const float real = std::bit_cast<float>(kernel::R32(ctx.esp + 4));
+    const float want = game::g_slow_motion ? game::kSlowMoScale : 1.0f;
+    float scale = game::g_time_scale;
+    scale += (want - scale) * std::clamp(real * game::kSlowMoEase, 0.0f, 1.0f);
+    if (std::fabs(want - scale) < 0.01f) scale = want;
+    game::g_time_scale = scale;
+    if (scale != 1.0f) kernel::W32(ctx.esp + 4, std::bit_cast<uint32_t>(real * scale));
     __imp__sub_001890C0(ctx, base);
     if (!mode) kernel::W32(kMode, 0);
     static uint32_t n = 0;

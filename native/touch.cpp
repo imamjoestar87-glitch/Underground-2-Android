@@ -462,7 +462,7 @@ constexpr Button kButtons[] = {
     {"menu_start", "Start", Icon::Text, kBit + 4, Shape::Round, nullptr, false, true, "start"},
     {"menu_black", "Black", Icon::Text, 4, Shape::Round, nullptr, false, true, "black"},
     // a toggle, not a pad button: half speed while on
-    {"slow", "SLOW", Icon::Text, kSlowMo, Shape::Pill},
+    {"slow", "SLOW", Icon::Text, kSlowMo, Shape::Round},
 };
 constexpr size_t kButtonCount = std::size(kButtons);
 constexpr size_t kStick = kButtonCount;  // the sticks' places, after the buttons'
@@ -790,7 +790,7 @@ Art g_art[] = {{"a", 1.0f},     {"b", 1.0f},     {"x", 1.0f},          {"y", 1.0
                {"camera", 1.0f}, {"dpad_shop", 1.0f}, {"dpad_map", 1.0f}, {"dpad_stats", 1.0f},
                 {"dpad_sms", 1.0f}, {"dpad_race", 1.0f},
                 {"menu_ok", 1.0f}, {"menu_back", 1.0f}, {"menu_x", 1.0f},
-                {"menu_y", 1.0f}, {"menu_l", 1.0f}, {"menu_r", 1.0f}};
+                {"menu_y", 1.0f}, {"menu_l", 1.0f}, {"menu_r", 1.0f}, {"slow", 1.0f}};
 
 const Art* FindArt(std::string_view name) {
     for (const Art& a : g_art)
@@ -1780,7 +1780,9 @@ void DrawControl(ImDrawList* dl, size_t i, bool on, int fade, float th) {
         Centre(i, cx, cy);
         float hh = Radius(i);
         if (b.press == kSteerWheel) DrawArt(dl, *art, ImVec2(cx, cy), hh, ArtTint(on, fade), g_wheel_turn * kPi / 180.0f);
-        else DrawArt(dl, *art, ImVec2(cx, cy), on ? hh * 0.92f : hh, ArtTint(on, fade));
+        else DrawArt(dl, *art, ImVec2(cx, cy), on ? hh * 0.92f : hh,
+                     // a toggle left on has to show without a finger on it: gold
+                     on && b.press == kSlowMo ? IM_COL32(255, 200, 60, 255) : ArtTint(on, fade));
         return;
     }
     if (b.press == kSteerWheel) {

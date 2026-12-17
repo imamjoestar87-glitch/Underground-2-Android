@@ -1,6 +1,7 @@
 // decoding, levels and the mix
 #include <chrono>
 
+#include "common/slowmo.h"
 #include "sound/sound.h"
 
 namespace sound {
@@ -429,7 +430,8 @@ void MixVoice(Voice& v, float* out, float* send, uint32_t frames) {
     Gains dg = UpdateRamp(v, g, frames);
     Lanes lanes = AudibleLanes(v.gain, dg);
     Region region = RegionOf(v);
-    double step = double(v.freq ? v.freq : v.rate) / audio::kRate;
+    // slow motion: every voice read slower, so lower as well, as a slowed tape
+    double step = double(v.freq ? v.freq : v.rate) / audio::kRate * game::g_time_scale.load();
     // the game may have rewritten sample memory since the last block: a block left behind is decoded again
     v.spare_block = -1;
     v.block_decoded_now = false;
