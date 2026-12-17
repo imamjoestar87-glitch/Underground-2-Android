@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstdlib>
 
 #include "common/slowmo.h"
 #include "cpu/x86_ops.h"
@@ -43,7 +44,8 @@ X86_FUNC(sub_001890C0) {
 // The player's steering, 0x2D560 (thiscall: the car's PlayerSteering; the pad's -1 to 1, the frame's dt, the player):
 // the wheel turns toward the pad by a rate times that dt. In slow motion the dt is short, and the wheel crawled under
 // the thumb, so this one gets the real time back: the world slows, the hands do not (as Most Wanted's speedbreaker
-// feels). Only a human's controls call it
+// feels). Only a human's controls call it. The car itself still turns at the world's pace, so the angle it hands back
+// (ax, 65536 a turn) is also widened, up to 45 degrees: the game's own wheel state is left as it is
 X86_EXTERN_FUNC(__imp__sub_0002D560);
 X86_FUNC(sub_0002D560) {
     const float scale = game::g_time_scale;
@@ -52,4 +54,12 @@ X86_FUNC(sub_0002D560) {
         kernel::W32(ctx.esp + 8, std::bit_cast<uint32_t>(dt / scale));
     }
     __imp__sub_0002D560(ctx, base);
+    if (scale != 1.0f) {
+        // eased with the time, so the wheel does not jump as the button is pressed
+        const float blend = std::clamp((1.0f - scale) / (1.0f - game::kSlowMoScale), 0.0f, 1.0f);
+        const int angle = static_cast<int16_t>(ctx.eax & 0xFFFF);
+        const int limit = std::max(std::abs(angle), 8192);
+        const int wide = std::clamp(static_cast<int>(angle * (1.0f + (game::kSlowMoSteer - 1.0f) * blend)), -limit, limit);
+        ctx.eax = (ctx.eax & 0xFFFF0000u) | static_cast<uint16_t>(wide);
+    }
 }
