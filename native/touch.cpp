@@ -35,6 +35,7 @@
 #include "common/hud_layout.h"
 #include "common/menu.h"
 #include "common/options.h"
+#include "common/slowmo.h"
 #include "common/translations.h"
 #include "host.h"
 #include "core/log.h"
@@ -400,7 +401,7 @@ enum class Role : uint8_t { None, Stick, Look, Button, Drag, Pinch, Wheel, FeMou
 
 // a control of the touch layout: what it shows and presses, on the controller (analog 0-7, button bits from 8) or on
 // the host. Where it sits is the layout's, which the player edits
-enum : int { kSteerWheel = -5, kSteerRight = -4, kSteerLeft = -3, kPanel = -1, kAnalogA = 0, kAnalogB = 1, kAnalogX = 2, kAnalogY = 3, kAnalogLT = 6, kAnalogRT = 7 };
+enum : int { kSteerWheel = -5, kSteerRight = -4, kSteerLeft = -3, kPanel = -1, kSlowMo = -6, kAnalogA = 0, kAnalogB = 1, kAnalogX = 2, kAnalogY = 3, kAnalogLT = 6, kAnalogRT = 7 };
 constexpr int kBit = 8;  // kBit + n: buttons bit n (dpad up down left right, start, back, left thumb, right thumb)
 enum class Icon : uint8_t { Text, Pause, Gear, Back, Gyro, Up, Down, Left, Right, Wheel };
 // how a control is drawn and touched: a circle, a shoulder's tab, a small pill, the dpad's rounded square, a racing
@@ -460,6 +461,8 @@ constexpr Button kButtons[] = {
     // the replay's Start (out) and Black (hide), over the menus only where a package asks for them
     {"menu_start", "Start", Icon::Text, kBit + 4, Shape::Round, nullptr, false, true, "start"},
     {"menu_black", "Black", Icon::Text, 4, Shape::Round, nullptr, false, true, "black"},
+    // a toggle, not a pad button: half speed while on
+    {"slow", "SLOW", Icon::Text, kSlowMo, Shape::Pill},
 };
 constexpr size_t kButtonCount = std::size(kButtons);
 constexpr size_t kStick = kButtonCount;  // the sticks' places, after the buttons'
@@ -505,6 +508,7 @@ constexpr Layout kRacing = {{
     {0.065f, 0.59f, 0.065f}, {0.175f, 0.59f, 0.065f},
     {0.115f, 0.085f, 0.042f},
     {0.61f, 0.085f, 0.055f}, {0.39f, 0.085f, 0.055f},
+    {0.71f, 0.085f, 0.045f},  // slow motion
     {0.17f, 0.76f, 0.12f, true}, {0.175f, 0.42f, 0.085f},
 }};
 
@@ -1260,6 +1264,7 @@ void FingerDown(SDL_FingerID id, float x, float y) {
         if (kButtons[b].menu) QueueAfter(kButtons[b].press, 1);
         // the gear opens and closes the settings panel; in a race it pauses first (Start), as the panel blanks the
         // pad and the race would go on under it, and opens once the press is out (Apply)
+        if (kButtons[b].press == kSlowMo) game::g_slow_motion = !game::g_slow_motion;
         if (kButtons[b].press == kPanel) {
             if (app::MenuOpen()) {
                 app::ToggleMenu();
@@ -1904,7 +1909,8 @@ void Draw() {
         Centre(i, cx, cy);
         float r = Radius(i);
         bool hidden = g_layout[i].hidden;
-        bool on = !editing && (g_pressed[i] || (b.press == kSteerWheel && g_wheel_held));
+        bool on = !editing && (g_pressed[i] || (b.press == kSteerWheel && g_wheel_held) ||
+                                (b.press == kSlowMo && game::g_slow_motion));
         int fade = hidden ? 40 : 100;  // a hidden control shows faint in the editor
         DrawControl(dl, i, on, fade, th);
         if (editing && int(i) == g_selected)
