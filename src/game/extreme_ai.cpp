@@ -82,8 +82,14 @@ X86_EXTERN_FUNC(__imp__sub_00017F10);
 X86_FUNC(sub_00017F10) {
     uint32_t out1 = kernel::R32(ctx.esp + 0xC);  // read before the call: the callee pops its arguments
     __imp__sub_00017F10(ctx, base);
-    if (kernel::R32(kRaceSkill) != kHardSkill || !Readable(out1, 4)) return;
-    float before = std::bit_cast<float>(kernel::R32(out1));
+    // diagnostics, whatever the skill: is this reached in a race, with which skill and catch-up, and what comes out. out1 is on
+    // the guest stack, which mem::IsCommitted may not know, so it is not checked (only for zero)
+    uint32_t skill = kernel::R32(kRaceSkill), catchup = kernel::R32(0x3CC4B8);
+    static uint32_t calls = 0;
+    ++calls;
+    float before = out1 ? std::bit_cast<float>(kernel::R32(out1)) : 0.0f;
+    if (calls <= 12 || calls % 900 == 0)
+        LOGR("extreme: 17F10 call %u skill %u catchup %u out1 %.4f", calls, skill, catchup, before);
+    if (skill != kHardSkill || !out1) return;
     kernel::W32(out1, std::bit_cast<uint32_t>(before + kBonus));
-    LOG_FIRST(8, "extreme: out1 %.4f -> %.4f", before, before + kBonus);
 }
